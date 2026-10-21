@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TCP Sales Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: sales floor board. Reps first, then where deals sit (DEAL 1, DEAL 2), then what marketing paid for them. Alerts tucked at the bottom. */
+:root{
+  --bg:#10151b; --panel:#171e26; --line:#26313d; --fg:#e7ecf1; --muted:#8996a5;
+  --accent:#e3a33b; --accent-soft:rgba(227,163,59,.16);
+  --good:#4fbf8a; --warn:#e3a33b; --bad:#e2675a; --heat:79,191,138; --heat2:227,163,59;
+  --f-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){:root{
+  --bg:#f3f4f2; --panel:#ffffff; --line:#dde1e3; --fg:#18202a; --muted:#5e6b78;
+  --accent:#b8740f; --accent-soft:rgba(184,116,15,.12);
+  --good:#1f8a5a; --warn:#b8740f; --bad:#c2413a; --heat:31,138,90; --heat2:184,116,15; color-scheme:light}}
+*{box-sizing:border-box}
+html,body{margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;line-height:1.45}
+.wrap{max-width:1320px;margin:0 auto;padding-inline:16px;padding-block:20px 48px;display:grid;gap:22px}
+h1,h2,h3{font-family:var(--f-display);font-weight:600;letter-spacing:.01em;margin:0;text-wrap:balance}
+h1{font-size:2rem;line-height:1}
+h2{font-size:1.35rem}
+h3{font-size:1.05rem;color:var(--muted);font-weight:600}
+.eyebrow{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+header{display:grid;gap:14px}
+.top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end;justify-content:space-between}
+.hgroup{display:grid;gap:6px}
+.picker{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{all:unset;cursor:pointer;padding:6px 11px;font-weight:500;font-size:.84rem;color:var(--muted);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:none}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--fg)}
+.range{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.84rem;color:var(--muted)}
+.range input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+.btn{all:unset;cursor:pointer;padding:6px 12px;border-radius:6px;border:1px solid var(--accent);color:var(--accent);font-weight:600;font-size:.84rem}
+.btn.solid{background:var(--accent);color:var(--bg)}
+.btn[disabled]{opacity:.5;cursor:default}
+.seg button:focus-visible,.btn:focus-visible,summary:focus-visible,.range input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.status{font-size:.8rem;color:var(--muted)}
+.status b{color:var(--fg);font-weight:500}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.kpi{background:var(--panel);padding:12px 14px;display:grid;gap:3px;min-width:0}
+.kpi .v{font-family:var(--f-display);font-size:1.9rem;font-weight:600;line-height:1}
+.kpi .s{font-size:.76rem;color:var(--muted)}
+.kpi.bad .v{color:var(--bad)}
+section{display:grid;gap:12px}
+.sechead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.sechead p{margin:0;font-size:.84rem;color:var(--muted);max-width:75ch}
+.tbl{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+th,td{padding:7px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{font-weight:600;font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);vertical-align:bottom}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--panel);z-index:1}
+tbody tr:last-child td{border-bottom:none}
+tr.sub td:first-child{padding-left:26px;color:var(--muted)}
+tr.total td{font-weight:600;border-top:2px solid var(--line)}
+tr.group td{font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600;padding-top:12px}
+td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.pill{display:inline-block;font-size:.72rem;font-weight:600;padding:1px 7px;border-radius:999px;font-family:var(--f-body)}
+.pill.good{color:var(--good);background:rgba(var(--heat),.14)}
+.pill.bad{color:var(--bad);border:1px solid var(--bad)}
+.pill.warn{color:var(--warn);border:1px solid var(--warn)}
+caption{caption-side:bottom;text-align:left;padding:8px 10px;font-size:.78rem;color:var(--muted)}
+details{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+summary{cursor:pointer;font-weight:600;font-size:.9rem}
+.watch{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:3px;font-size:.82rem}
+.watch li{display:grid;grid-template-columns:5.5rem 1fr;gap:8px}
+.watch .t{font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;font-weight:600;padding-top:2px;color:var(--warn)}
+.watch .t.bad{color:var(--bad)}
+.how{margin:8px 0 0;padding-left:18px;display:grid;gap:4px;font-size:.82rem;color:var(--muted)}
+.loading .tbl,.loading .kpis{opacity:.45;transition:opacity .2s}
+</style></head><body>
+<div class="wrap" id="app">
+  <header>
+    <div class="top">
+      <div class="hgroup">
+        <span class="eyebrow">The Concrete Protector · Training sales</span>
+        <h1>Sales Dashboard</h1>
+        <span class="status" id="status">Loading…</span>
+      </div>
+    </div>
+    <div class="picker">
+      <div class="seg" role="group" aria-label="Date range">
+        <button data-p="yesterday">Yesterday</button>
+        <button data-p="7">7 days</button>
+        <button data-p="14">14 days</button>
+        <button data-p="30">30 days</button>
+        <button data-p="mtd">This month</button>
+        <button data-p="lastmonth">Last month</button>
+        <button data-p="90">90 days</button>
+      </div>
+      <form class="range" id="rangeForm">
+        <label for="from">From</label><input type="date" id="from" required>
+        <label for="to">to</label><input type="date" id="to" required>
+        <button class="btn solid" type="submit">Apply</button>
+      </form>
+      <button class="btn" id="refresh" type="button">Refresh now</button>
+    </div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <section>
+    <div class="sechead">
+      <h2>Reps: how leads are being worked</h2>
+      <p>DEAL 1 deals created in the range, by owner. In play leaves out Subscriber (not handed to a rep) and Exited.</p>
+    </div>
+    <div class="tbl"><table id="repTbl"></table></div>
+  </section>
+
+  <section>
+    <div class="sechead">
+      <h2>Where the leads are</h2>
+      <p>DEAL 1: deals created in the range, by current stage. DEAL 2: signups in the range, by current stage. DEAL 1 is discovery; a deal entering DEAL 2 is a signup (deposit).</p>
+    </div>
+    <h3>DEAL 1: Discovery Recruit, by lead source</h3>
+    <div class="tbl"><table id="stageTbl"></table></div>
+    <h3>DEAL 2: Training Class</h3>
+    <div class="tbl"><table id="d2Tbl"></table></div>
+  </section>
+
+  <section>
+    <div class="sechead">
+      <h2>Marketing: what each source costs</h2>
+      <p>Spend and Meta leads come from the Marketing HUD archive (Meta account 144305066). HubSpot leads are contacts created in the range, by Lead Source (First Touch).</p>
+    </div>
+    <div class="tbl"><table id="costTbl"></table></div>
+  </section>
+
+  <details id="watchBox">
+    <summary id="watchSum">Watch list</summary>
+    <ul class="watch" id="watch"></ul>
+  </details>
+
+  <details>
+    <summary>How the numbers are built</summary>
+    <ul class="how">
+      <li>Data refreshes every 15 minutes for the preset ranges. Custom ranges build on first view (10–30 seconds) and are kept for 20 minutes. Refresh now pulls fresh data.</li>
+      <li>Meta spend is pulled once a day by the Marketing HUD, so the latest day may not have spend yet. The status line shows the last day with spend.</li>
+      <li>CPL uses HubSpot leads as the denominator. Meta's own lead count is shown next to it.</li>
+      <li>PSI spend is shown for the PSI group as a whole; the combined "PSI (2026)" campaign serves all three products.</li>
+      <li>Signups count DEAL 2 deals by the day they first entered DEAL 2 (any stage), not the day the deal was created. Reps often move a DEAL 1 deal into DEAL 2, and that deal keeps its original create date.</li>
+      <li>First response is HubSpot's Lead response time: median time from contact creation to the owner's first call, email or task.</li>
+      <li>Not yet contacted = in-play deals with no logged call, sales email or meeting on the deal.</li>
+      <li>Franchise Ventures is paid, but its spend isn't in Meta, so it has no cost here.</li>
+    </ul>
+  </details>
+</div>
+
+<script>
+(function(){
+const D1=[["1295214968","Subscriber"],["1294734601","Lead"],["1294734602","MQL"],["1378978346","Attempted"],["1378978347","TEMP Contact"],["1294734621","Training Interest"],["1295465102","Exited"]];
+const D2=[["1301977206","Deposit"],["1301977207","Scheduled"],["1329927085","Fri before"],["1301977209","Day 1"],["1301977210","Day 2"],["1301977212","Wk 1 FU"],["1302232339","Wk 2 FU"],["1329928825","L-1 Certified"],["1329928869","Delight"],["1329928870","Growth"],["1302232340","Remote kit"]];
+const SOURCES=[
+  {key:"psi",label:"PSI lead ads",members:["psi_rustic_concrete_wood","psi_metallic_marble","psi_graniflex"]},
+  {key:"psi_rustic_concrete_wood",label:"Rustic Concrete Wood",parent:"psi"},
+  {key:"psi_metallic_marble",label:"Metallic Marble",parent:"psi"},
+  {key:"psi_graniflex",label:"GraniFlex",parent:"psi"},
+  {key:"training",label:"Training ads",members:["training_ads_facebook","training_form_partial"]},
+  {key:"training_ads_facebook",label:"Instant form (FB)",parent:"training"},
+  {key:"training_form_partial",label:"Website form",parent:"training"},
+  {key:"franchise_ventures",label:"Franchise Ventures",note:"spend not in Meta"},
+  {key:"website_chat",label:"Website chat"},
+  {key:"contact_us_form",label:"Contact Us form"},
+  {key:"newsletter",label:"Newsletter signup"},
+  {key:"offline_import",label:"Offline / import"},
+  {key:"other",label:"Other / unknown"},
+  {key:"Unassigned",label:"No source set"}
+];
+const bucketOf=n=>/PSI/i.test(n)?"psi":/Training/i.test(n)?"training":"other_meta";
+const fmt=n=>n==null||isNaN(n)?"—":Math.round(n).toLocaleString("en-US");
+const usd=n=>n==null||!isFinite(n)?"—":"$"+(n>=100?Math.round(n).toLocaleString("en-US"):n.toFixed(2));
+const pct=n=>n==null||!isFinite(n)?"—":Math.round(n*100)+"%";
+const hrs=r=>r==null?"—":r<1?Math.round(r*60)+" min":r.toFixed(1)+" h";
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const heat=(v,max,c="--heat")=>{if(!v)return "";const a=Math.min(.55,.08+.47*(v/max));return ` style="background:rgba(var(${c}),${a.toFixed(2)})"`};
+const cell=(v,max,c)=>`<td class="num"${heat(v,max,c)}>${v?fmt(v):'<span class="muted">·</span>'}</td>`;
+const sum=o=>Object.values(o||{}).reduce((a,b)=>a+b,0);
+const $=id=>document.getElementById(id);
+let OWNERS={}, sel={preset:"30"};
+try{const s=JSON.parse(localStorage.getItem("salesdash.sel")||"null");if(s)sel=s}catch(e){}
+
+function build(d){
+  const src=JSON.parse(JSON.stringify(d.src));
+  SOURCES.filter(x=>x.members).forEach(g=>{
+    const r=src[g.key]={contacts:0,stage:{},ti:0,dep:0,d2:{}};
+    g.members.forEach(m=>{const x=src[m];if(!x)return;r.contacts+=x.contacts;r.ti+=x.ti;r.dep+=x.dep;
+      for(const k in x.stage) r.stage[k]=(r.stage[k]||0)+x.stage[k];
+      for(const k in x.d2) r.d2[k]=(r.d2[k]||0)+x.d2[k];});
+  });
+  return {src,own:d.own,total:d.total};
+}
+function spendModel(rows){
+  const b={psi:{spend:0,leads:0},training:{spend:0,leads:0},other_meta:{spend:0,leads:0}};let total=0,leads=0;
+  rows.forEach(([n,s,l])=>{const k=bucketOf(n);b[k].spend+=s;b[k].leads+=l;total+=s;leads+=l});
+  return {b,total,leads,rows};
+}
+const kpi=(l,v,s,cls="")=>`<div class="kpi ${cls}"><span class="eyebrow">${l}</span><span class="v num">${v}</span><span class="s">${s}</span></div>`;
+const repIds=M=>Object.keys(M.own).filter(o=>o!=="Unassigned"&&(M.own[o].inPlay||M.own[o].ti||M.own[o].dep||sum(M.own[o].d2))).sort((a,b)=>(M.own[b].inPlay||0)-(M.own[a].inPlay||0));
+
+function render(d){
+  OWNERS=d.owners||{};
+  const M=build(d), sp=spendModel(d.spend), T=M.total;
+  const metaNote=d.metaLatest&&d.metaLatest<d.end?` (Meta spend through ${d.metaLatest})`:"";
+  $("status").innerHTML=`<b>${d.start} → ${d.end}</b> · updated <b>${d.generated}</b>${metaNote}`;
+  $("from").value=d.start;$("to").value=d.end;
+  const paid=["psi","training"].reduce((a,k)=>a+(M.src[k]?.contacts||0),0);
+  $("kpis").innerHTML=
+    kpi("New leads",fmt(T.contacts),`${fmt(T.d1)} DEAL 1 deals created`)+
+    kpi("In play",fmt(T.inPlay),"handed to a rep, not exited")+
+    kpi("Not yet contacted",fmt(T.never),T.inPlay?`${pct(T.never/T.inPlay)} of in-play deals`:"",T.inPlay&&T.never/T.inPlay>=.1?"bad":"")+
+    kpi("First response",hrs(T.resp),"median, all reps")+
+    kpi("Reached Training Interest",fmt(T.ti),T.d1?`${pct(T.ti/T.d1)} of DEAL 1 deals`:"")+
+    kpi("Signups",fmt(T.dep),"deals that entered DEAL 2")+
+    kpi("Meta spend",usd(sp.total),paid?`${usd(sp.total/paid)} per ad lead`:"");
+  renderReps(M);renderStages(M);renderD2(M);renderCost(M,sp);renderWatch(M,sp);
+}
+
+function renderReps(M){
+  const ids=repIds(M), STG=D1.filter(([k])=>k!=="1295214968");
+  const max=Math.max(1,...ids.flatMap(o=>STG.map(([k])=>M.own[o].stage[k]||0)));
+  let h=`<thead><tr><th>Rep</th><th>New leads</th><th>In play</th>${STG.map(([,l])=>`<th>${l}</th>`).join("")}<th>Not yet contacted</th><th>Avg touches</th><th>First response</th><th>Reached TI</th><th>Signups</th></tr></thead><tbody>`;
+  ids.forEach(o=>{
+    const x=M.own[o],nv=x.inPlay?x.never/x.inPlay:0,r=x.resp,rc=r==null?"":r<=4?"good":r<=24?"warn":"bad";
+    h+=`<tr><td>${esc(OWNERS[o]||o)}</td><td class="num">${fmt(x.leads)}</td><td class="num">${fmt(x.inPlay)}</td>
+      ${STG.map(([k])=>cell(x.stage[k]||0,max)).join("")}
+      <td class="num">${x.never?`<span class="pill ${nv>=.15?"bad":"warn"}">${fmt(x.never)}</span>`:'<span class="pill good">0</span>'}</td>
+      <td class="num">${x.touch!=null?x.touch.toFixed(1):"—"}</td>
+      <td class="num">${r==null?"—":`<span class="pill ${rc}">${hrs(r)}</span>`}</td>
+      <td class="num">${fmt(x.ti)}</td><td class="num">${fmt(x.dep)}</td></tr>`;
+  });
+  if(!ids.length) h+=`<tr><td class="muted" colspan="14">No DEAL 1 deals were created in this range.</td></tr>`;
+  $("repTbl").innerHTML=h+`</tbody><caption>New leads = contacts owned by the rep created in the range. First response: green under 4 hours, amber under 24.</caption>`;
+}
+
+function renderStages(M){
+  const rows=SOURCES.filter(s=>M.src[s.key]&&sum(M.src[s.key].stage));
+  const max=Math.max(1,...rows.filter(s=>!s.members).flatMap(s=>Object.values(M.src[s.key].stage)));
+  let h=`<thead><tr><th>Source</th><th>Deals</th>${D1.map(([,l])=>`<th>${l}</th>`).join("")}<th>Reached TI</th><th>Worked</th><th>Signups</th></tr></thead><tbody>`;
+  rows.forEach(s=>{
+    const x=M.src[s.key],tot=sum(x.stage);
+    const notHanded=(x.stage["1295214968"]||0)+(x.stage["1294734601"]||0)+(x.stage["1297784895"]||0);
+    const worked=tot?(tot-notHanded)/tot:null,pc=worked==null?"":worked<.3?"bad":worked>=.7?"good":"warn";
+    h+=`<tr class="${s.parent?"sub":""}"><td>${esc(s.label)}</td><td class="num">${fmt(tot)}</td>${D1.map(([k])=>cell(x.stage[k]||0,max)).join("")}
+      <td class="num">${fmt(x.ti)}</td><td class="num"><span class="pill ${pc}">${pct(worked)}</span></td><td class="num">${fmt(x.dep)}</td></tr>`;
+  });
+  if(!rows.length) h+=`<tr><td class="muted" colspan="12">No DEAL 1 deals were created in this range.</td></tr>`;
+  $("stageTbl").innerHTML=h+`</tbody><caption>Worked = share of deals that moved past Subscriber and Lead.</caption>`;
+}
+
+function renderD2(M){
+  const ids=Object.keys(M.own).filter(o=>sum(M.own[o].d2)).sort((a,b)=>sum(M.own[b].d2)-sum(M.own[a].d2));
+  const srcs=SOURCES.filter(s=>!s.members&&M.src[s.key]&&sum(M.src[s.key].d2));
+  const used=D2.filter(([k])=>ids.some(o=>M.own[o].d2[k]));
+  const cols=used.length?used:D2.slice(0,3);
+  const max=Math.max(1,...ids.flatMap(o=>Object.values(M.own[o].d2)));
+  let h=`<thead><tr><th>Rep / source</th><th>Signups</th>${cols.map(([,l])=>`<th>${l}</th>`).join("")}</tr></thead><tbody>`;
+  if(!ids.length){$("d2Tbl").innerHTML=h+`<tr><td class="muted" colspan="${cols.length+2}">No signups in this range.</td></tr></tbody>`;return}
+  h+=`<tr class="group"><td colspan="${cols.length+2}">By rep</td></tr>`;
+  ids.forEach(o=>{const x=M.own[o].d2;h+=`<tr><td>${esc(OWNERS[o]||o)}</td><td class="num">${fmt(sum(x))}</td>${cols.map(([k])=>cell(x[k]||0,max,"--heat2")).join("")}</tr>`});
+  h+=`<tr class="group"><td colspan="${cols.length+2}">By lead source</td></tr>`;
+  srcs.forEach(s=>{const x=M.src[s.key].d2;h+=`<tr><td>${esc(s.parent?(s.parent==="psi"?"PSI ":"Training ads: ")+s.label:s.label)}</td><td class="num">${fmt(sum(x))}</td>${cols.map(([k])=>cell(x[k]||0,max,"--heat2")).join("")}</tr>`});
+  $("d2Tbl").innerHTML=h+`</tbody><caption>Only stages with deals in this range are shown.</caption>`;
+}
+
+function renderCost(M,sp){
+  let h=`<thead><tr><th>Source</th><th>Spend</th><th>Meta leads</th><th>HubSpot leads</th><th>CPL</th><th>Reached TI</th><th>Cost / TI</th><th>Signups</th><th>Cost / signup</th></tr></thead><tbody>`;
+  SOURCES.forEach(s=>{
+    const x=M.src[s.key],g=s.parent?null:(sp.b[s.key]||null),spend=g?g.spend:null;
+    const c=x?.contacts||0,ti=x?.ti||0,dep=x?.dep||0;
+    if(!s.members&&!c&&!ti&&!dep&&!sum(x?.stage)) return;
+    h+=`<tr class="${s.parent?"sub":""}"><td>${esc(s.label)}${s.note?` <span class="muted">· ${s.note}</span>`:""}</td>
+      <td class="num">${spend!=null?usd(spend):""}</td><td class="num">${g?fmt(g.leads):""}</td>
+      <td class="num">${fmt(c)}</td><td class="num">${spend&&c?usd(spend/c):""}</td>
+      <td class="num">${fmt(ti)}</td><td class="num">${spend?(ti?usd(spend/ti):'<span class="pill warn">none</span>'):""}</td>
+      <td class="num">${fmt(dep)}</td><td class="num">${spend?(dep?usd(spend/dep):'<span class="pill bad">none</span>'):""}</td></tr>`;
+  });
+  const om=sp.b.other_meta;
+  if(om.spend) h+=`<tr><td>Other Meta spend <span class="muted">· boosted posts</span></td><td class="num">${usd(om.spend)}</td><td class="num">${fmt(om.leads)}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
+  h+=`<tr class="total"><td>Total</td><td class="num">${usd(sp.total)}</td><td class="num">${fmt(sp.leads)}</td><td class="num">${fmt(M.total.contacts)}</td><td></td><td class="num">${fmt(M.total.ti)}</td><td></td><td class="num">${fmt(M.total.dep)}</td><td></td></tr></tbody>`;
+  $("costTbl").innerHTML=h;
+}
+
+function renderWatch(M,sp){
+  const f=[];
+  SOURCES.filter(s=>!s.members).forEach(s=>{
+    const x=M.src[s.key];if(!x)return;const tot=sum(x.stage),sub=x.stage["1295214968"]||0;
+    if(tot>=20&&sub/tot>=.5) f.push(["bad","Unworked",`${s.parent==="psi"?"PSI ":""}${s.label}: ${fmt(sub)} of ${fmt(tot)} in Subscriber`]);
+  });
+  Object.entries(M.own).forEach(([o,x])=>{ if(o!=="Unassigned"&&x.never>=15) f.push(["bad","Follow-up",`${esc(OWNERS[o]||o)}: ${fmt(x.never)} not yet contacted`]); });
+  const avg=sp.total/Math.max(1,sp.leads);
+  sp.rows.forEach(([n,s,l])=>{ if(s>=300&&(l===0||s/l>5*avg)) f.push(["warn","Spend",`${esc(n)}: ${usd(s)}, ${fmt(l)} leads`]); });
+  const ux=M.own.Unassigned&&(M.own.Unassigned.stage["1295465102"]||0);
+  if(ux>=20) f.push(["warn","Hygiene",`${fmt(ux)} Exited deals have no owner`]);
+  $("watchSum").textContent=`Watch list (${f.length})`;
+  $("watch").innerHTML=f.length?f.map(([c,t,m])=>`<li><span class="t ${c==="bad"?"bad":""}">${t}</span><span>${m}</span></li>`).join(""):"<li><span></span><span class='muted'>Nothing flagged for this range.</span></li>";
+}
+
+async function load(force){
+  const q=sel.preset?`preset=${sel.preset}`:`start=${sel.start}&end=${sel.end}`;
+  document.querySelectorAll(".seg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.p===sel.preset));
+  try{localStorage.setItem("salesdash.sel",JSON.stringify(sel))}catch(e){}
+  const btn=$("refresh");btn.disabled=true;$("app").classList.add("loading");
+  const slow=setTimeout(()=>{$("status").textContent="Building this range from HubSpot. This takes up to 30 seconds the first time."},1200);
+  try{
+    const r=await fetch(`/api/data?${q}${force?"&refresh=1":""}`);
+    const d=await r.json();
+    if(!r.ok||d.error) throw new Error(d.error||"The dashboard couldn't load.");
+    render(d);
+  }catch(e){
+    $("status").innerHTML=`<span style="color:var(--bad)">${esc(e.message||"The dashboard couldn't load. Try Refresh now.")}</span>`;
+  }finally{clearTimeout(slow);btn.disabled=false;$("app").classList.remove("loading")}
+}
+document.querySelectorAll(".seg button").forEach(b=>b.addEventListener("click",()=>{sel={preset:b.dataset.p};load(false)}));
+$("rangeForm").addEventListener("submit",e=>{e.preventDefault();const s=$("from").value,t=$("to").value;if(!s||!t)return;sel={start:s<=t?s:t,end:s<=t?t:s};load(false)});
+$("refresh").addEventListener("click",()=>load(true));
+load(false);
+})();
+</script>
+</body></html>

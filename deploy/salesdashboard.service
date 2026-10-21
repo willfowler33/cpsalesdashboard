@@ -1,0 +1,15 @@
+[Unit]
+Description=TCP Sales Dashboard
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/salesdashboard.env
+WorkingDirectory=/opt/salesdashboard
+ExecStart=/opt/ads-visibility/venv/bin/python app.py
+Restart=on-failure
+RestartSec=5
+User=huddesktop
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

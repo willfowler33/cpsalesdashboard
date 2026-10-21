@@ -1,0 +1,7 @@
+cache/
+__pycache__/
+*.pyc
+.env
+*.env
+!salesdashboard.env.example
+.DS_Store

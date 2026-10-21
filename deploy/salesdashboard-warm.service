@@ -1,0 +1,12 @@
+[Unit]
+Description=TCP Sales Dashboard - rebuild preset date ranges
+After=network-online.target salesdashboard.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/salesdashboard.env
+WorkingDirectory=/opt/salesdashboard
+ExecStart=/opt/ads-visibility/venv/bin/python warm.py
+User=huddesktop
+NoNewPrivileges=yes
+TimeoutStartSec=600
