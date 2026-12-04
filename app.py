@@ -10,7 +10,7 @@ Env (/etc/salesdashboard.env):
   HUBSPOT_TOKEN   private app token (crm.objects.contacts.read,
                   crm.objects.deals.read, crm.objects.owners.read)
 """
-import os, time, json, sqlite3, statistics, re
+import os, time, json, sqlite3, statistics, re, fcntl
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -237,8 +237,7 @@ def cache_path(start, end):
     return os.path.join(CACHE, f"{start.isoformat()}_{end.isoformat()}.json")
 
 
-def get(start, end, force=False):
-    p = cache_path(start, end)
+def _cached(p, force):
     if os.path.exists(p):
         try:
             with open(p) as f:
@@ -248,12 +247,31 @@ def get(start, end, force=False):
                 return d
         except (OSError, ValueError):
             pass
-    d = compute(start, end)
-    tmp = p + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(d, f)
-    os.replace(tmp, p)
-    return d
+    return None
+
+
+def get(start, end, force=False):
+    p = cache_path(start, end)
+    d = _cached(p, force)
+    if d is not None:
+        return d
+    # One build per range at a time: a second request for the same uncached
+    # range waits for the first and then reads its result instead of pulling
+    # everything from HubSpot again. A file lock works across processes too.
+    with open(p + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            d = _cached(p, force)
+            if d is not None:
+                return d
+            d = compute(start, end)
+            tmp = p + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(d, f)
+            os.replace(tmp, p)
+            return d
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
 
 
 def parse_range(args):
@@ -263,7 +281,11 @@ def parse_range(args):
     iso = re.compile(r"^\d{4}-\d{2}-\d{2}$")
     s, e = args.get("start", ""), args.get("end", "")
     if iso.match(s) and iso.match(e):
-        s, e = date.fromisoformat(s), date.fromisoformat(e)
+        try:
+            s, e = date.fromisoformat(s), date.fromisoformat(e)
+        except ValueError:
+            # Well-formed but impossible (e.g. 2026-13-40): same default as other bad input.
+            return pre["30"]
         e = min(e, today())
         if s > e:
             s, e = e, s
